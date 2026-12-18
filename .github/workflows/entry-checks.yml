@@ -1,0 +1,127 @@
+# Checks for partner entry pull requests. path-guard, schema, lint and links are
+# required status checks, so every job always runs and passes when there is
+# nothing for it to check (for example, a pull request that only edits docs).
+#
+# This workflow runs with a read-only token and no secrets, so it is safe on
+# pull requests from forks. A fork can edit this file too, so these checks help
+# partners fix their entry; the required code-owner review is the real gate.
+name: entry-checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  path-guard:
+    name: path-guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      # Pull requests from branches in this repository (Telnyx maintainers) may
+      # change any file. Pull requests from forks may change only one entry.
+      # Checking team membership instead would need a token with org read
+      # access, which fork pull requests cannot use.
+      - name: Check changed files
+        env:
+          INTERNAL: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ "$INTERNAL" = "true" ]; then
+            echo "Pull request from a branch in this repository: path-guard does not apply."
+            exit 0
+          fi
+          git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" | node scripts/check-entry.mjs path-guard
+
+  schema:
+    name: schema
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      # Entry files deleted by the pull request are skipped; xargs runs the
+      # check with no files when there are none, which passes.
+      - name: Check entry header
+        run: |
+          git diff --name-only --no-renames --diff-filter=AM "$BASE_SHA...$HEAD_SHA" \
+            | { grep -E '^entries/[a-z0-9-]+\.md$' || true; } | xargs node scripts/check-entry.mjs schema
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - name: Check entry content
+        run: |
+          git diff --name-only --no-renames --diff-filter=AM "$BASE_SHA...$HEAD_SHA" \
+            | { grep -E '^entries/[a-z0-9-]+\.md$' || true; } | xargs node scripts/check-entry.mjs lint
+
+  links:
+    name: links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Only names matching the entry pattern are kept, so the list is safe to
+      # pass to lychee below.
+      - name: Find changed entry
+        id: find
+        run: |
+          files=$(git diff --name-only --no-renames --diff-filter=AM "$BASE_SHA...$HEAD_SHA" \
+            | { grep -E '^entries/[a-z0-9-]+\.md$' || true; } | tr '\n' ' ')
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          [ -n "$files" ] || echo "No entry files to check."
+      - name: Reject http:// links
+        if: steps.find.outputs.files != ''
+        env:
+          FILES: ${{ steps.find.outputs.files }}
+        run: |
+          # shellcheck disable=SC2086
+          if grep -n 'http://' $FILES; then
+            echo "::error::Use https:// for every link. Change the http:// links listed above."
+            exit 1
+          fi
+      - name: Check links
+        if: steps.find.outputs.files != ''
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          # mailto: links are not checked (lychee skips email addresses by default).
+          args: --no-progress --max-retries 3 --timeout 20 -- ${{ steps.find.outputs.files }}
+          failIfEmpty: false
+
+  script-tests:
+    name: script-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+      - name: Run unit tests
+        run: node --test scripts/tests/*.test.mjs

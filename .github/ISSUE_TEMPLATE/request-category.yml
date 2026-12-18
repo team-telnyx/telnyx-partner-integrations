@@ -1,0 +1,34 @@
+name: Request a category
+description: Propose a new category for partner integrations.
+title: "Category request: "
+body:
+  - type: markdown
+    attributes:
+      value: Use this form when none of the categories in the README fits your integration. Don't add the category in your pull request.
+  - type: input
+    id: category
+    attributes:
+      label: Proposed category name
+      description: For example "Contact Center". Telnyx picks the final key.
+    validations:
+      required: true
+  - type: textarea
+    id: products
+    attributes:
+      label: Telnyx products
+      description: Which Telnyx products does your integration work with? For example Voice API (Call Control), AI Assistants, TeXML, Messaging.
+    validations:
+      required: true
+  - type: input
+    id: integration
+    attributes:
+      label: Integration name
+    validations:
+      required: true
+  - type: input
+    id: website
+    attributes:
+      label: Integration website
+      placeholder: https://
+    validations:
+      required: true
