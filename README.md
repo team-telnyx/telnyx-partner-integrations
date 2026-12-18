@@ -37,7 +37,17 @@ Set `category` in your entry's header to one of these:
 
 | Category | Key |
 | --- | --- |
+| Agent Cloud | `agent-cloud` |
+| AI | `ai` |
+| Messaging | `messaging` |
+| Numbers | `numbers` |
+| Programmable Voice | `programmable-voice` |
+| SIP Trunking | `sip-trunking` |
+| Virtual Private Cloud | `virtual-private-cloud` |
+| Voice | `voice` |
 | Voice AI | `voice-ai` |
+| WebRTC | `webrtc` |
+| Wireless | `wireless` |
 
 Need a category that isn't listed? Open an issue with the **Request a category** template and describe your integration. Don't add a new category in your pull request.
 
