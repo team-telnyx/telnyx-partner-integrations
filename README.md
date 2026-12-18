@@ -103,15 +103,7 @@ A pull request may change only your own entry file. Changes to any other file ar
 
 ### 4. Pass the checks
 
-On your first pull request, a Telnyx maintainer must approve the checks before they run. After that they run on every push.
-
-| Check | What it verifies |
-| --- | --- |
-| `path-guard` | The pull request changes exactly one file under `entries/` and nothing else |
-| `schema` | The header has `name`, `category` and `website`, and the category is valid |
-| `lint` | Plain Markdown only (no MDX, HTML, scripts or images), the required labels are present, and no pricing or comparison claims |
-| `links` | Your website, setup guide and support links work, over HTTPS |
-| `assign-reviewers` | Reviewers for your category are assigned |
+Your pull request must pass all automated checks before it can be reviewed and merged. A Telnyx maintainer may need to approve the checks before they run.
 
 If a check fails, its details say what to fix. Push the fix to the same branch.
 
