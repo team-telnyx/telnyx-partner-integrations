@@ -1,0 +1,82 @@
+# Requests review from the reviewers for an entry's category.
+#
+# This runs with pull_request_target, so it has a write token even on fork pull
+# requests. It must never check out or run code from the pull request: it only
+# reads the entry file through the API and treats its contents as untrusted.
+#
+# Reviewers come from the repository variable CATEGORY_REVIEWERS, a JSON object
+# mapping each category key to a list of GitHub usernames, for example
+#   {"voice-ai": ["octocat"], "messaging": ["hubot", "monalisa"]}
+name: assign-reviewers
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths: ['entries/**']
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  assign-reviewers:
+    name: assign-reviewers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request category reviewers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CATEGORY_REVIEWERS: ${{ vars.CATEGORY_REVIEWERS }}
+        run: |
+          set -euo pipefail
+          if ! jq -e 'type == "object"' <<<"${CATEGORY_REVIEWERS:-null}" >/dev/null 2>&1; then
+            echo "::error::The CATEGORY_REVIEWERS repository variable is missing or is not a JSON object."
+            exit 1
+          fi
+
+          # Added or modified entry files, keeping only safe file names.
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" \
+            --jq '.[] | select(.status != "removed") | .filename' \
+            | grep -E '^entries/[a-z0-9-]+\.md$' || true)
+          if [ -z "$files" ]; then
+            echo "No added or changed entry files; nothing to assign."
+            exit 0
+          fi
+
+          reviewers=""
+          for file in $files; do
+            category=$(gh api "repos/$HEAD_REPO/contents/$file?ref=$HEAD_SHA" \
+                -H 'Accept: application/vnd.github.raw' \
+              | awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit }
+                     NR > 1 && sub(/^category:[ \t]*/, "") { print; exit }' \
+              | tr -d "\"'\r" | sed 's/[[:space:]]*$//')
+            if ! [[ "$category" =~ ^[a-z0-9-]+$ ]]; then
+              echo "::error file=$file::No valid category in the header; the schema check explains how to fix it."
+              exit 1
+            fi
+            if ! jq -e --arg c "$category" 'has($c)' <<<"$CATEGORY_REVIEWERS" >/dev/null; then
+              allowed=$(jq -r 'keys | map("`" + . + "`") | join(", ")' <<<"$CATEGORY_REVIEWERS")
+              # shellcheck disable=SC2016 # backticks are Markdown, not shell
+              printf 'The category `%s` in `%s` is not a known category.\n\nSet `category` to one of: %s.\n\nTo propose a new category, open an issue with the **Request a category** template.\n' \
+                "$category" "$file" "$allowed" > "$RUNNER_TEMP/comment.md"
+              gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md"
+              echo "::error file=$file::Unknown category $category. Allowed: $allowed"
+              exit 1
+            fi
+            users=$(jq -r --arg c "$category" --arg author "$AUTHOR" \
+              '[.[$c][] | select(ascii_downcase != ($author | ascii_downcase))] | join(",")' <<<"$CATEGORY_REVIEWERS")
+            [ -z "$users" ] || reviewers+="$users,"
+          done
+
+          reviewers=${reviewers%,}
+          if [ -z "$reviewers" ]; then
+            echo "::warning::No reviewers configured for this category (other than the author)."
+            exit 0
+          fi
+          echo "Requesting review from: $reviewers"
+          gh pr edit "$PR" --add-reviewer "$reviewers"
