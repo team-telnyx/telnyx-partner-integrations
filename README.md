@@ -4,7 +4,7 @@ Partner-submitted integration guides for the Telnyx developer docs. Open a pull 
 
 ## What this repository is for
 
-The Telnyx developer docs list third-party tools that work with Telnyx products, such as the Voice AI partner integrations page. A listing tells developers everywhere that your integration exists and how to set it up. Each listing is written and maintained by the partner who built the integration.
+The Telnyx developer docs list third-party tools that work with Telnyx products, on a partner integrations page for each product area. A listing tells developers everywhere that your integration exists and how to set it up. Each listing is written and maintained by the partner who built the integration.
 
 This repository is where partners submit those listings. You add one Markdown file describing your integration and open a pull request. After Telnyx approves it, your entry is published on the matching partner integrations page of the Telnyx developer docs.
 
